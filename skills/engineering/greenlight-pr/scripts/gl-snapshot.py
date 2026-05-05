@@ -28,9 +28,11 @@ from pathlib import Path
 
 BOT_CHECK_PATTERNS = re.compile(
     r"coderabbit|copilot|sonar|graphite|codex|openai"
-    r"|ellipsis|bito|codeium|sourcery|codeguru|qodo|codescene",
+    r"|ellipsis|bito|codeium|sourcery|codeguru|qodo|codescene|claude",
     re.IGNORECASE,
 )
+
+CLAUDE_TRIGGER_RE = re.compile(r"comment\s+@claude\s+to\s+start", re.IGNORECASE)
 
 FLAKY_LOG_PATTERNS = [
     r"timed?\s*out", r"ETIMEDOUT", r"ECONNRESET", r"ECONNREFUSED",
@@ -157,7 +159,7 @@ def get_checks(pr_number, repo, head_sha):
     if not data:
         data = []
 
-    passed, failed, pending_ci, pending_bots = [], [], [], []
+    passed, failed, pending_ci, pending_bots, claude_trigger = [], [], [], [], []
     for c in data:
         bucket = (c.get("bucket") or "").lower()
         name = c.get("name", "")
@@ -168,6 +170,8 @@ def get_checks(pr_number, repo, head_sha):
             passed.append(entry)
         elif is_bot_check(name):
             pending_bots.append(entry)
+            if CLAUDE_TRIGGER_RE.search(name):
+                claude_trigger.append(entry)
         else:
             pending_ci.append(entry)
 
@@ -184,6 +188,7 @@ def get_checks(pr_number, repo, head_sha):
         "passed_bots": passed_bots,
         "all_green": len(failed) == 0 and len(pending_ci) == 0,
         "failures": failed,
+        "claude_trigger": [c["name"] for c in claude_trigger],
     }
 
 
@@ -304,7 +309,9 @@ def recommend_actions(pr, checks, new_comments, state):
 
     if not actions:
         # Nothing to fix/triage — what are we waiting on?
-        if checks["pending_ci"] > 0:
+        if checks["claude_trigger"]:
+            actions.append("trigger_claude_review")
+        elif checks["pending_ci"] > 0:
             actions.append("wait_ci")
         elif checks["pending_bots"]:
             actions.append("wait_review")

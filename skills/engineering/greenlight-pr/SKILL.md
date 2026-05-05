@@ -103,6 +103,15 @@ loop:
     actions = snapshot.actions                # may be stop_waiting_review_pending if timed out
     continue loop                            # re-evaluate — do NOT re-snapshot
 
+  if "trigger_claude_review" in actions:
+    # Post immediately — do NOT wait for pending CI first. Claude can review
+    # while CI runs. Waiting for CI before posting is wrong and causes a deadlock.
+    gh pr comment [PR] --body "@claude please review this PR, only highlight new issues, do not post inline comments for acknowledgements/thumbs-ups. Do not post nit-picks."
+    snapshot = gl-snapshot.py --wait-review
+    check for code-review in progress → wait if needed
+    actions = snapshot.actions
+    continue loop
+
   if "wait_ci" in actions:
     gh pr checks [PR] --watch --fail-fast
     goto snapshot
@@ -184,6 +193,7 @@ Phase 3 — ACT
 
 ## Guardrails
 
+- **`trigger_claude_review` fires before everything else.** If this action is present, post the comment immediately — even if `wait_ci` would also apply. Do not wait for CI to complete first; Claude reviews while CI runs.
 - **Think before fixing.** Don't blindly apply every bot suggestion.
 - **No workarounds.** If you can't fix it properly, disagree or defer.
 - **No over-engineering.** Push back on suggestions that add complexity without solving real problems.
