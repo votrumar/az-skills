@@ -19,6 +19,14 @@ gh pr checks "$pr_url"
 
 Stop if the PR is merged or closed. Record the head SHA and verify your checkout matches it before editing. Read review summaries and conversation comments for findings, then [check the inline review threads](references/review-threads.md). A green check can coexist with an unanswered review.
 
+If a pending check says `Comment @claude to start`, request Claude's review immediately, even while CI runs. Check the PR conversation first and post only once for the current head:
+
+```sh
+gh pr comment "$pr_url" --body "@claude please review this PR, only highlight new issues, do not post inline comments for acknowledgements/thumbs-ups. Do not post nit-picks."
+```
+
+After posting, refresh the checks and review comments. Treat Claude's review as pending until its check or review completes; do not declare the PR ready while it is pending.
+
 ## Address what you find
 
 1. **Fix CI.** Follow each failing check's details link. For GitHub Actions, use `gh run view <run-id> --repo <owner/repo> --log-failed`. Fix regressions and run the relevant tests. Rerun a suspected infrastructure failure once on the same SHA. Investigate or report a repeat failure. Keep the checks intact.
